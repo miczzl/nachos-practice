@@ -40,7 +40,14 @@ class UserProgKernel : public ThreadedKernel {
 
   private:
     bool debugUserProg;		// single step user program
-    std::vector<char *> userPrograms;		// Borrowed argv filenames, one per -e
+    struct ProgramToRun {
+      char *fileName;
+      int initialPriority;
+
+      ProgramToRun(char *f, int p)
+        : fileName(f), initialPriority(p) {}
+    };
+    std::vector<ProgramToRun> userPrograms;	// list of user programs to run
 };
 
 #endif

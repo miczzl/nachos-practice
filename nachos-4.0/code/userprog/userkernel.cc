@@ -26,9 +26,27 @@ UserProgKernel::UserProgKernel(int argc, char **argv)
             debugUserProg = TRUE;
         } else if (strcmp(argv[i], "-e") == 0) {
             ASSERT(i + 1 < argc);
-            userPrograms.push_back(argv[++i]);
+            userPrograms.push_back(ProgramToRun(argv[++i], 0));
+        } else if (strcmp(argv[i], "-ep") == 0) {
+            if (i + 2 >= argc) {
+                // check for enough arguments
+                cout << "Usage: -ep userProgram priority\n";
+                exit(1);
+            }
+
+            char *fileName = argv[++i];
+            const char *value = argv[++i];
+            char *end;
+            long priority = strtol(value, &end, 10);
+            if (end == value || *end != '\0' || priority < 0 || priority > 149) {
+                cerr << "Priority must be an integer from 0 to 149.\n";
+                exit(1);
+            }
+
+            userPrograms.push_back(ProgramToRun(fileName, static_cast<int>(priority)));
+
         } else if (strcmp(argv[i], "-u") == 0) {
-            cout << "Partial usage: nachos [-s] [-e userProgram]...\n";
+            cout << "Partial usage: nachos [-s] [-e userProgram] [-ep userProgram priority] ...\n";
         }
     }
 }
@@ -82,12 +100,13 @@ void
 UserProgKernel::Run()
 {
     if (userPrograms.empty()) {
-        userPrograms.push_back((char *)"../test/halt");
+        userPrograms.push_back(ProgramToRun((char *)"../test/halt", 0));
     }
 
     for (unsigned int i = 0; i < userPrograms.size(); i++) {
-        Thread *t = new Thread(userPrograms[i]);
-        t->Fork(RunUserProgram, userPrograms[i]);
+        const ProgramToRun &program = userPrograms[i];
+        Thread *t = new Thread(program.fileName, program.initialPriority);
+        t->Fork(RunUserProgram, (void *)program.fileName);
     }
 
     // Finish the startup thread instead of returning from the host main().
