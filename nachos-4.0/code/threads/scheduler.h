@@ -35,8 +35,11 @@ class Scheduler {
     // SelfTest for scheduler is implemented in class Thread
     
   private:
-    List<Thread *> *readyList;  // queue of threads that are ready to run,
-				// but not running
+    // 3 ready lists for 3 priority levels
+    List<Thread *> *readyL1;
+    SortedList<Thread *> *readyL2;
+    List<Thread *> *readyL3;
+
     Thread *toBeDestroyed;	// finishing thread to be destroyed
     				// by the next thread that runs
 };

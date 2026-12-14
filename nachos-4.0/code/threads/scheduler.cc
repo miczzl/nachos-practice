@@ -28,10 +28,19 @@
 // 	Initialize the list of ready but not running threads.
 //	Initially, no ready threads.
 //----------------------------------------------------------------------
+static int CompareL2Priority(Thread *a, Thread *b)
+{
+    if (a->getPriority() > b->getPriority()) return -1;
+    if (a->getPriority() < b->getPriority()) return 1;
+    return 0;
+}
 
 Scheduler::Scheduler()
 { 
-    readyList = new List<Thread *>; 
+    readyL1 = new List<Thread *>();
+    readyL2 = new SortedList<Thread *>(CompareL2Priority);
+    readyL3 = new List<Thread *>();
+
     toBeDestroyed = NULL;
 } 
 
@@ -42,7 +51,9 @@ Scheduler::Scheduler()
 
 Scheduler::~Scheduler()
 { 
-    delete readyList; 
+    delete readyL1;
+    delete readyL2;
+    delete readyL3;
 } 
 
 //----------------------------------------------------------------------
@@ -56,11 +67,19 @@ Scheduler::~Scheduler()
 void
 Scheduler::ReadyToRun (Thread *thread)
 {
+    // Check that interrupts are disabled
     ASSERT(kernel->interrupt->getLevel() == IntOff);
     DEBUG(dbgThread, "Putting thread on ready list: " << thread->getName());
 
     thread->setStatus(READY);
-    readyList->Append(thread);
+    int priority = thread->getPriority();
+    if (priority >= 100) {
+        readyL1->Append(thread);
+    } else if (priority >= 50) {
+        readyL2->Insert(thread);
+    } else {
+        readyL3->Append(thread);
+    }
 }
 
 //----------------------------------------------------------------------
@@ -76,10 +95,14 @@ Scheduler::FindNextToRun ()
 {
     ASSERT(kernel->interrupt->getLevel() == IntOff);
 
-    if (readyList->IsEmpty()) {
-	return NULL;
+    if (!readyL1->IsEmpty()) {
+        return readyL1->RemoveFront();
+    } else if (!readyL2->IsEmpty()) {
+        return readyL2->RemoveFront();
+    } else if (!readyL3->IsEmpty()) {
+        return readyL3->RemoveFront();
     } else {
-    	return readyList->RemoveFront();
+        return NULL;
     }
 }
 
@@ -179,5 +202,7 @@ void
 Scheduler::Print()
 {
     cout << "Ready list contents:\n";
-    readyList->Apply(ThreadPrint);
+    readyL1->Apply(ThreadPrint);
+    readyL2->Apply(ThreadPrint);
+    readyL3->Apply(ThreadPrint);
 }
