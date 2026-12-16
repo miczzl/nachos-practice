@@ -70,6 +70,17 @@ List<Thread *> *Scheduler::QueueForPriority(int priority) const
     return readyL3;
 }
 
+void Scheduler::LogQueueEvent(const Thread *thread, const List<Thread *> *queue,
+                              const char *action) const
+{
+    int level = 3;
+    if (queue == readyL1) level = 1;
+    else if (queue == readyL2) level = 2;
+
+    cerr << "Tick " << kernel->stats->totalTicks << ": Thread " << thread->getId()
+         << " is " << action << " queue L" << level << '\n';
+}
+
 //----------------------------------------------------------------------
 // Scheduler::ReadyToRun
 // 	Mark a thread as ready, but not running.
@@ -89,6 +100,7 @@ Scheduler::ReadyToRun (Thread *thread)
     thread->setReadySince(kernel->stats->totalTicks);
     List<Thread *> *queue = QueueForPriority(thread->getPriority());
     queue->Append(thread);
+    LogQueueEvent(thread, queue, "inserted into");
 }
 
 //----------------------------------------------------------------------
@@ -104,15 +116,15 @@ Scheduler::FindNextToRun ()
 {
     ASSERT(kernel->interrupt->getLevel() == IntOff);
 
-    if (!readyL1->IsEmpty()) {
-        return readyL1->RemoveFront();
-    } else if (!readyL2->IsEmpty()) {
-        return readyL2->RemoveFront();
-    } else if (!readyL3->IsEmpty()) {
-        return readyL3->RemoveFront();
-    } else {
-        return NULL;
+    List<Thread *> *queues[] = {readyL1, readyL2, readyL3};
+    for (int i = 0; i < 3; ++i) {
+        if (!queues[i]->IsEmpty()) {
+            Thread *next = queues[i]->RemoveFront();
+            LogQueueEvent(next, queues[i], "removed from");
+            return next;
+        }
     }
+    return NULL;
 }
 //----------------------------------------------------------------------
 // Scheduler::ShouldRotateL3
@@ -162,13 +174,18 @@ void Scheduler::ApplyAging(int now)
         List<Thread *> *newQueue = QueueForPriority(newPriority);
         bool requeue = oldQueue != newQueue || oldQueue == readyL2; // because L2 is a sorted list, we need to requeue even if the priority didn't change
 
-        if (requeue) oldQueue->Remove(thread);
+        if (requeue) {
+            oldQueue->Remove(thread);
+            LogQueueEvent(thread, oldQueue, "removed from");
+        }
         thread->setPriority(newPriority);
         thread->setReadySince(thread->getReadySince() + periods * 1500); // plus (periods * 1500) means that the thread has been promoted, so we reset its readySince to the time it was promoted
-        if (requeue) newQueue->Append(thread);
-
-        DEBUG(dbgThread, "Aging: " << thread->getName()
-            << " " << oldPriority << " -> " << newPriority);
+        cerr << "Tick " << now << ": Thread " << thread->getId()
+             << " changes its priority from " << oldPriority << " to " << newPriority << '\n';
+        if (requeue) {
+            newQueue->Append(thread);
+            LogQueueEvent(thread, newQueue, "inserted into");
+        }
     }
 }
 
@@ -214,6 +231,14 @@ Scheduler::Run (Thread *nextThread, bool finishing)
     kernel->currentThread = nextThread;  // switch to the next thread
     nextThread->setStatus(RUNNING);      // nextThread is now running
     nextThread->startRun(kernel->stats->totalTicks);
+
+    if (oldThread != nextThread) {
+        int now = kernel->stats->totalTicks;
+        cerr << "Tick " << now << ": Thread " << nextThread->getId()
+             << " is now selected for execution\n";
+        cerr << "Tick " << now << ": Thread " << oldThread->getId()
+             << " is replaced, and it has executed " << oldThread->getLastRunTicks() << " ticks\n";
+    }
     
     DEBUG(dbgThread, "Switching from: " << oldThread->getName() << " to: " << nextThread->getName());
     

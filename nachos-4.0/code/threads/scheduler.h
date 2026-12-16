@@ -44,6 +44,8 @@ class Scheduler {
 
     // Return the appropriate ready list based on the thread's priority
     List<Thread *> *QueueForPriority(int priority) const;
+    void LogQueueEvent(const Thread *thread, const List<Thread *> *queue,
+                       const char *action) const;
 
     Thread *toBeDestroyed;	// finishing thread to be destroyed
     				// by the next thread that runs

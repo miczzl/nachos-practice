@@ -110,6 +110,7 @@ class Thread {
     double getEstimatedBurst() const { return estimatedBurst; }
     void startRun(int currentTicks) { runStartedAt = currentTicks; }
     int runningTicks(int now) const { return now - runStartedAt; }
+    int getLastRunTicks() const { return lastRunTicks; }
     void stopRun(int currentTicks) {
       lastRunTicks = currentTicks - runStartedAt;
       burstTicks += lastRunTicks;
