@@ -19,13 +19,14 @@ def command(directory, *args):
     result = subprocess.run(
         ["docker", "exec", "-w", f"{CODE}/{directory}", CONTAINER, *args],
         stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
+        stderr=subprocess.PIPE,
         text=True,
         timeout=30,
     )
+    output = result.stdout + "\n" + result.stderr
     if result.returncode:
-        raise AssertionError(result.stdout[-6000:])
-    return result.stdout
+        raise AssertionError(output[-6000:])
+    return output
 
 
 def run(*args):

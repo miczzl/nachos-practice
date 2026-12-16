@@ -46,6 +46,14 @@ all: halt shell matmult sort printint.noff
 	$(LD) $(LDFLAGS) start.o $< -o $*.coff
 	../bin/coff2noff $*.coff $@
 
+# Link this fixture without the standard startup object so three programs fit in memory.
+mp3_sjf_hold.o: mp3_sjf_hold.S ../userprog/syscall.h
+	$(CC) $(CFLAGS) $< -o $@
+
+mp3_sjf_hold.noff: mp3_sjf_hold.o ../bin/coff2noff
+	$(LD) $(LDFLAGS) $< -o mp3_sjf_hold.coff
+	../bin/coff2noff mp3_sjf_hold.coff $@
+
 start.o: start.s ../userprog/syscall.h
 	$(CPP) $(CPPFLAGS) start.s > strt.s
 	$(AS) $(ASFLAGS) -o start.o strt.s
