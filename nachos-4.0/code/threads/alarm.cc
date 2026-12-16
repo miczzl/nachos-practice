@@ -52,11 +52,12 @@ Alarm::CallBack()
     Interrupt *interrupt = kernel->interrupt;
     MachineStatus status = interrupt->getStatus();
     
+    // Scan the ready queues on timer interrupts to avoid scanning on every tick.
+    kernel->scheduler->ApplyAging(kernel->stats->totalTicks);
+
     if (status == IdleMode) {	// is it time to quit?
         if (!interrupt->AnyFutureInterrupts()) {
 	    timer->Disable();	// turn off the timer
 	}
-    } else {			// there's someone to preempt
-	interrupt->YieldOnReturn();
     }
 }

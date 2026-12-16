@@ -58,6 +58,7 @@ ThreadedKernel::Initialize()
     // object to save its state. 
     currentThread = new Thread("main");		
     currentThread->setStatus(RUNNING);
+    currentThread->startRun(kernel->stats->totalTicks);
 
     interrupt->Enable();
 }

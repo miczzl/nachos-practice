@@ -165,6 +165,10 @@ Interrupt::OneTick()
 				// (interrupt handlers run with
 				// interrupts disabled)
     CheckIfDue(FALSE);		// check for pending interrupts
+    if (oldStatus != IdleMode &&
+        kernel->scheduler->ShouldRotateL3(kernel->currentThread, stats->totalTicks)) {
+        yieldOnReturn = TRUE;
+    }
     ChangeLevel(IntOff, IntOn);	// re-enable interrupts
     if (yieldOnReturn) {	// if the timer device handler asked 
     				// for a context switch, ok to do it now

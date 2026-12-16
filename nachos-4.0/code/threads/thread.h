@@ -106,6 +106,16 @@ class Thread {
     char* getName() { return (name); }
     int getId() const { return threadId; }
     int getPriority() const { return priority; }
+    int setPriority(int value) { priority = value; return priority; }
+    double getEstimatedBurst() const { return estimatedBurst; }
+    void startRun(int currentTicks) { runStartedAt = currentTicks; }
+    int runningTicks(int now) const { return now - runStartedAt; }
+    void stopRun(int currentTicks) {
+      lastRunTicks = currentTicks - runStartedAt;
+      burstTicks += lastRunTicks;
+    }
+    int getReadySince() const { return readySince; }
+    void setReadySince(int now) { readySince = now; }
     void Print() { cout << name; }
     void SelfTest();		// test whether thread impl is working
 
@@ -124,6 +134,13 @@ class Thread {
     void StackAllocate(VoidFunctionPtr func, void *arg);
     				// Allocate a stack for thread.
 				// Used internally by Fork()
+
+    double estimatedBurst; // estimated burst time for SJF scheduling
+    int runStartedAt;
+    int lastRunTicks;
+    int burstTicks; // to accumulate the total ticks used by this thread in its last run
+
+    int readySince; // to record the time when the thread was put on the ready queue
 
 #ifdef USER_PROGRAM
 // A thread running a user program actually has *two* sets of CPU registers -- 

@@ -28,6 +28,13 @@
 // 	Initialize the list of ready but not running threads.
 //	Initially, no ready threads.
 //----------------------------------------------------------------------
+static int CompareL1Burst(Thread *a, Thread *b)
+{
+    if (a->getEstimatedBurst() < b->getEstimatedBurst()) return -1;
+    if (a->getEstimatedBurst() > b->getEstimatedBurst()) return 1;
+    return 0;
+}
+
 static int CompareL2Priority(Thread *a, Thread *b)
 {
     if (a->getPriority() > b->getPriority()) return -1;
@@ -37,7 +44,7 @@ static int CompareL2Priority(Thread *a, Thread *b)
 
 Scheduler::Scheduler()
 { 
-    readyL1 = new List<Thread *>();
+    readyL1 = new SortedList<Thread *>(CompareL1Burst);
     readyL2 = new SortedList<Thread *>(CompareL2Priority);
     readyL3 = new List<Thread *>();
 
@@ -56,6 +63,13 @@ Scheduler::~Scheduler()
     delete readyL3;
 } 
 
+List<Thread *> *Scheduler::QueueForPriority(int priority) const
+{
+    if (priority >= 100) return readyL1;
+    if (priority >= 50) return readyL2;
+    return readyL3;
+}
+
 //----------------------------------------------------------------------
 // Scheduler::ReadyToRun
 // 	Mark a thread as ready, but not running.
@@ -72,14 +86,9 @@ Scheduler::ReadyToRun (Thread *thread)
     DEBUG(dbgThread, "Putting thread on ready list: " << thread->getName());
 
     thread->setStatus(READY);
-    int priority = thread->getPriority();
-    if (priority >= 100) {
-        readyL1->Append(thread);
-    } else if (priority >= 50) {
-        readyL2->Insert(thread);
-    } else {
-        readyL3->Append(thread);
-    }
+    thread->setReadySince(kernel->stats->totalTicks);
+    List<Thread *> *queue = QueueForPriority(thread->getPriority());
+    queue->Append(thread);
 }
 
 //----------------------------------------------------------------------
@@ -103,6 +112,63 @@ Scheduler::FindNextToRun ()
         return readyL3->RemoveFront();
     } else {
         return NULL;
+    }
+}
+//----------------------------------------------------------------------
+// Scheduler::ShouldRotateL3
+// 	Check if the current thread in L3 (round-robin) should be rotated out
+//  based on its running time and the presence of higher-priority threads.
+//  Returns true if the current thread should be rotated out, false otherwise.
+//----------------------------------------------------------------------
+bool Scheduler::ShouldRotateL3(const Thread *current, int now) const
+{
+    return current->getPriority() < 50 &&
+           current->runningTicks(now) >= 100 &&
+           (!readyL1->IsEmpty() || !readyL2->IsEmpty() || !readyL3->IsEmpty()); // let the current thread finish its time slice if there are no other threads to run
+}
+
+//----------------------------------------------------------------------
+// Scheduler::ApplyAging
+// 	Apply aging to threads in the ready lists to prevent starvation.
+// 	Threads that have been waiting for more than 1500 ticks will be promoted
+// 	to a higher priority level.
+// 	"now" is the current time in ticks.
+//----------------------------------------------------------------------
+void Scheduler::ApplyAging(int now)
+{
+    ASSERT(kernel->interrupt->getLevel() == IntOff);
+
+    List<Thread *> *queues[] = {readyL1, readyL2, readyL3};
+    List<Thread *> candidates;
+
+    for (int i = 0; i < 3; ++i) {
+        for (ListIterator<Thread *> it(queues[i]); !it.IsDone(); it.Next()) {
+            Thread *thread = it.Item();
+            if (thread->getPriority() < 149 &&
+                now - thread->getReadySince() >= 1500) {
+                candidates.Append(thread); // add candidate in to a list first, to avoid modifying the list while iterating
+            }
+        }
+    }
+
+    while (!candidates.IsEmpty()) {
+        Thread *thread = candidates.RemoveFront();
+        int oldPriority = thread->getPriority();
+        int periods = (now - thread->getReadySince()) / 1500; // every 1500 ticks of waiting increases priority by 10
+        int newPriority = oldPriority + periods * 10;
+        if (newPriority > 149) newPriority = 149; // the maximum priority is 149
+
+        List<Thread *> *oldQueue = QueueForPriority(oldPriority);
+        List<Thread *> *newQueue = QueueForPriority(newPriority);
+        bool requeue = oldQueue != newQueue || oldQueue == readyL2; // because L2 is a sorted list, we need to requeue even if the priority didn't change
+
+        if (requeue) oldQueue->Remove(thread);
+        thread->setPriority(newPriority);
+        thread->setReadySince(thread->getReadySince() + periods * 1500); // plus (periods * 1500) means that the thread has been promoted, so we reset its readySince to the time it was promoted
+        if (requeue) newQueue->Append(thread);
+
+        DEBUG(dbgThread, "Aging: " << thread->getName()
+            << " " << oldPriority << " -> " << newPriority);
     }
 }
 
@@ -147,6 +213,7 @@ Scheduler::Run (Thread *nextThread, bool finishing)
 
     kernel->currentThread = nextThread;  // switch to the next thread
     nextThread->setStatus(RUNNING);      // nextThread is now running
+    nextThread->startRun(kernel->stats->totalTicks);
     
     DEBUG(dbgThread, "Switching from: " << oldThread->getName() << " to: " << nextThread->getName());
     

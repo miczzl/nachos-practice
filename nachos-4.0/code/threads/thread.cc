@@ -42,6 +42,11 @@ Thread::Thread(char* threadName, int initialPriority)
     static int nextThreadId = 0;
     threadId = nextThreadId++;
     priority = initialPriority;
+    estimatedBurst = 0.0;
+    runStartedAt = 0;
+    lastRunTicks = 0;
+    burstTicks = 0;
+    readySince = 0;
     for (int i = 0; i < MachineStateSize; i++) {
 	machineState[i] = NULL;		// not strictly necessary, since
 					// new thread ignores contents 
@@ -214,6 +219,7 @@ Thread::Yield ()
     
     nextThread = kernel->scheduler->FindNextToRun();
     if (nextThread != NULL) {
+        stopRun(kernel->stats->totalTicks);
 	kernel->scheduler->ReadyToRun(this);
 	kernel->scheduler->Run(nextThread, FALSE);
     }
@@ -250,6 +256,13 @@ Thread::Sleep (bool finishing)
     
     DEBUG(dbgThread, "Sleeping thread: " << name);
 
+    stopRun(kernel->stats->totalTicks);
+    if (!finishing) {
+        estimatedBurst = 0.5 * burstTicks + 0.5 * estimatedBurst;
+        DEBUG(dbgThread, "Burst " << getId() << " " << lastRunTicks
+            << " " << burstTicks << " " << estimatedBurst);
+        burstTicks = 0;
+    }
     status = BLOCKED;
     while ((nextThread = kernel->scheduler->FindNextToRun()) == NULL)
 	kernel->interrupt->Idle();	// no one to run, wait for an interrupt

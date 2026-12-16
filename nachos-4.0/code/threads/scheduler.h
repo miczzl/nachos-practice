@@ -28,6 +28,8 @@ class Scheduler {
 				// list, if any, and return thread.
     void Run(Thread* nextThread, bool finishing);
     				// Cause nextThread to start running
+    bool ShouldRotateL3(const Thread *current, int now) const; // Check if the current thread in L3 (round-robin) should be rotated out
+    void ApplyAging(int now);
     void CheckToBeDestroyed();// Check if thread that had been
     				// running needs to be deleted
     void Print();		// Print contents of ready list
@@ -36,9 +38,12 @@ class Scheduler {
     
   private:
     // 3 ready lists for 3 priority levels
-    List<Thread *> *readyL1;
+    SortedList<Thread *> *readyL1;
     SortedList<Thread *> *readyL2;
     List<Thread *> *readyL3;
+
+    // Return the appropriate ready list based on the thread's priority
+    List<Thread *> *QueueForPriority(int priority) const;
 
     Thread *toBeDestroyed;	// finishing thread to be destroyed
     				// by the next thread that runs
